@@ -156,16 +156,14 @@ To run the complete test suite:
 
     python manage.py test
 
-The current test suite contains **117 automated tests**.
+The current test suite contains **121 automated tests**, including the hosting-readiness tests.
 
-Expected result:
+Expected result for the existing suite:
 
-    Found 117 test(s).
+    Found 121 test(s).
 
     ...
-
-    Ran 117 tests
-
+    Ran 121 tests
     OK
 
 ---
@@ -182,7 +180,7 @@ Display the coverage report:
 
     coverage report
 
-The project reaches approximately **99% overall test coverage**.
+The latest GitHub Actions run for this branch reports **99% overall test coverage**.
 
 This exceeds the required minimum test coverage of **95%**.
 
@@ -190,14 +188,14 @@ This exceeds the required minimum test coverage of **95%**.
 
 ## Code Quality
 
-The project follows common Python, Django, and PEP 8 coding conventions.
+The codebase follows common Python, Django, and PEP 8 conventions.
 
 The codebase is structured into separate Django applications:
 
 - `auth_app` – authentication and user functionality
 - `board_app` – board management
 - `task_app` – task and comment functionality
-- `core` – Django project configuration
+- `core` – Django project configuration and health endpoint
 
 The project also uses `pycodestyle` for Python code style checks.
 
@@ -293,7 +291,9 @@ For the complete endpoint specification, refer to the KanMind API endpoint docum
     │   └── models.py
     │
     ├── core/
+    │   ├── health.py
     │   ├── settings.py
+    │   ├── tests.py
     │   └── urls.py
     │
     ├── manage.py
@@ -348,16 +348,16 @@ Start the development server:
 
 ## Production Deployment (T-95)
 
-The production setup uses Docker Compose, Gunicorn, and SQLite. The database and collected static files are stored in persistent directories on the Toshiba storage.
+The T-95 production setup uses Docker Compose, Gunicorn, and SQLite. The production database and collected static files are stored in persistent directories on the Toshiba storage. The production API and the public demo use separate databases and static-file directories.
 
 ### 1. Prepare the environment
 
-Copy `.env.example` to `.env` and generate a unique `SECRET_KEY`. Keep `DEBUG=False` and configure the production domains in `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`. Verify that HTTPS is already working before starting the service because the production configuration forces `SECURE_SSL_REDIRECT=True`.
+Copy `.env.example` to `.env` and generate unique values for both `SECRET_KEY` and `KANMIND_DEMO_SECRET_KEY`. Keep `DEBUG=False` and configure the production domains in `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`. Verify that HTTPS is already working before starting the service because the production configuration forces `SECURE_SSL_REDIRECT=True`.
 
 The example paths point to:
 
-- Database: `/srv/storage/webhosting/projects/KanMind/data`
-- Static files: `/srv/storage/webhosting/projects/KanMind/staticfiles`
+- Production database: `/srv/storage/webhosting/projects/KanMind/data`
+- Production static files: `/srv/storage/webhosting/projects/KanMind/staticfiles`
 - Demo database: `/srv/storage/webhosting/projects/KanMind/demo-data`
 - Demo static files: `/srv/storage/webhosting/projects/KanMind/demo-staticfiles`
 
@@ -374,73 +374,67 @@ Create the directories on the T-95:
 
 If an existing SQLite database should be retained, back it up and copy it into the persistent `data` directory before the first container start. Do not overwrite an existing production database.
 
-After copying the database, grant the container user (UID/GID 10001) access to both directories:
+After copying the database, grant the container user (UID/GID 10001) access to the four directories:
 
     sudo chown -R 10001:10001 /srv/storage/webhosting/projects/KanMind/data
     sudo chown -R 10001:10001 /srv/storage/webhosting/projects/KanMind/staticfiles
     sudo chown -R 10001:10001 /srv/storage/webhosting/projects/KanMind/demo-data
     sudo chown -R 10001:10001 /srv/storage/webhosting/projects/KanMind/demo-staticfiles
 
-### 3. Build and start the backend
+### 3. Build and start the production backend
 
-Run these commands from the backend repository directory:
+Run this command from the backend repository directory:
 
-    docker compose up --build -d
+    docker compose up --build -d kanmind-backend
     docker compose logs -f kanmind-backend
 
-The production container applies migrations and collects static files before starting Gunicorn. It listens only on `127.0.0.1:8002`. The separate demo container listens only on `127.0.0.1:8003` and uses its own database and static directory. On first start it creates the configured guest account and three sample tasks in the demo database. The guest account is never created in the production database.
+The production container applies migrations and collects static files before starting Gunicorn. It listens only on `127.0.0.1:8002`.
 
-Set `KANMIND_DEMO_SECRET_KEY` to a second generated secret. Set `KANMIND_GUEST_EMAIL` and `KANMIND_GUEST_PASSWORD` to exactly the existing public guest-login values in the frontend config. Keep these values in the server-side `.env` file; do not commit it.
+The demo service is deliberately assigned to the Compose profile `on-demand`. A normal `docker compose up` does not start it. The host agent is configured to start only `kanmind-demo-backend` when an authorized visitor requests the demo.
 
-The service uses `restart: "no"` and therefore does not start automatically after a server reboot. Start it when the KanMind demo is needed:
+The host agent uses `--no-build` and must not build an image during a visitor request. Build the demo image once, after preparing the environment and before enabling the host agent:
 
-    docker compose start
+    docker compose --profile on-demand -p kanmind-demo build kanmind-demo-backend
 
-Stop it when it is no longer needed:
+The host agent does not use this repository's Compose file directly. It uses a separate, root-owned Compose file under /etc/t95-demo-agent/compose/. Before enabling the agent, that host-side file must be prepared and checked separately. It must define the same on-demand profile, kanmind-demo-backend service and healthcheck, with all bind-mount paths reviewed and protected. Updating this repository does not automatically update the host-side Compose file.
 
-    docker compose stop
+For a controlled manual demo test, use the same Compose project name as the host agent:
 
-The database and static files remain in the host directories when the container is stopped or removed.
+    docker compose --profile on-demand -p kanmind-demo up -d --no-build kanmind-demo-backend
 
-### 4. Configure Nginx
+Check its state:
 
-Add the following locations inside the existing HTTPS `server` block. Do not replace the existing Portfolio configuration:
+    docker compose --profile on-demand -p kanmind-demo ps kanmind-demo-backend
 
-    location ^~ /kanmind-api/static/ {
-        alias /srv/storage/webhosting/projects/KanMind/staticfiles/;
-        access_log off;
-        expires 1h;
-    }
+Stop only the demo service:
 
-    location /kanmind-api/ {
-        proxy_pass http://127.0.0.1:8002/api/;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
+    docker compose --profile on-demand -p kanmind-demo stop kanmind-demo-backend
 
-    location ^~ /kanmind-demo-api/static/ {
-        alias /srv/storage/webhosting/projects/KanMind/demo-staticfiles/;
-        access_log off;
-        expires 1h;
-    }
+The demo service has its own database and static-file directory. On first start it creates the configured guest account and three sample tasks in the demo database. The guest account is never created in the production database.
 
-    location /kanmind-demo-api/ {
-        proxy_pass http://127.0.0.1:8003/api/;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
+Set `KANMIND_DEMO_SECRET_KEY` to a second generated secret. Set `KANMIND_GUEST_EMAIL` and `KANMIND_GUEST_PASSWORD` to the existing public guest-login values configured in the frontend. Keep these values in the server-side `.env` file; do not commit them.
 
-Nginx maps both public API prefixes to the same Django `/api/` routes, but to different backend containers and databases. Normal registration and login use `/kanmind-api/` and the production database. The guest login uses `/kanmind-demo-api/` and the isolated demo database. The demo database contains only the demo guest and its sample data; changes made by visitors cannot alter production users or data. Demo changes persist across container restarts. Resetting the demo requires stopping the demo service and deliberately backing up or removing only its separate `demo-data` directory before starting it again. The frontend stores the selected guest-session mode locally so subsequent board, task, and comment requests continue to use the demo backend until logout.
+Both services use `restart: "no"`. The demo service is started on demand and is not automatically started after a server reboot.
+
+### 4. Container readiness check
+
+The demo container exposes an internal `GET /health/` endpoint. It executes a simple database query and returns HTTP 200 only when the database is reachable. Database errors return HTTP 503 without exposing internal error details. Other HTTP methods are rejected.
+
+The Compose healthcheck calls this endpoint through Python's standard library; no additional package or `curl` binary is required. The healthcheck has a 120-second startup grace period to allow the demo's migrations, guest-data initialization and static-file collection to finish.
+
+Only the exact `health/` path is exempted from Django's HTTPS redirect so the internal HTTP healthcheck can work. All other paths remain subject to the existing HTTPS redirect setting.
+
+Do not add a public Nginx route for `/health/`.
+
+### 5. Configure Nginx
+
+The production API may be routed to the production backend after the host-side deployment checks have been completed. Do not expose the demo API, demo static files, or demo frontend through public Nginx locations until the Permission Handler and its `auth_request` protection are installed and tested.
+
+The later demo integration must protect every relevant path, including the demo HTML, assets, API, uploads and downloads. A frontend login or an unprotected API prefix is not sufficient access control.
 
 The `SECURE_SSL_REDIRECT` setting relies on Nginx forwarding the original protocol through `X-Forwarded-Proto`. HSTS remains disabled until HTTPS has been checked in production.
 
-### 5. Run the production configuration check
+### 6. Run the production configuration check
 
 After the environment and Nginx configuration are in place, run:
 

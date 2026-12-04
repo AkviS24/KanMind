@@ -59,4 +59,19 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+          docker compose --profile on-demand config --format json > compose.json
+          python - <<'PY'
+          import json
+
+          with open("compose.json", encoding="utf-8") as compose_file:
+              services = json.load(compose_file)["services"]
+
+          production = services["kanmind-backend"]
+          demo = services["kanmind-demo-backend"]
+
+          assert "profiles" not in production
+          assert demo.get("profiles") == ["on-demand"]
+          assert demo["healthcheck"]["test"][0] == "CMD"
+          assert "/health/" in demo["healthcheck"]["test"][3]
+          PY
           docker build --tag kanmind-backend:test .
