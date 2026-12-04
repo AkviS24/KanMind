@@ -156,14 +156,14 @@ To run the complete test suite:
 
     python manage.py test
 
-The current test suite contains **117 automated tests** before the hosting-readiness tests are added.
+The current test suite contains **121 automated tests**, including the hosting-readiness tests.
 
 Expected result for the existing suite:
 
-    Found 117 test(s).
+    Found 121 test(s).
 
     ...
-    Ran 117 tests
+    Ran 121 tests
     OK
 
 ---
@@ -180,7 +180,7 @@ Display the coverage report:
 
     coverage report
 
-The project reaches approximately **99% overall test coverage** on the previously measured test suite.
+The latest GitHub Actions run for this branch reports **99% overall test coverage**.
 
 This exceeds the required minimum test coverage of **95%**.
 
@@ -293,6 +293,7 @@ For the complete endpoint specification, refer to the KanMind API endpoint docum
     ├── core/
     │   ├── health.py
     │   ├── settings.py
+    │   ├── tests.py
     │   └── urls.py
     │
     ├── manage.py
@@ -393,19 +394,21 @@ The demo service is deliberately assigned to the Compose profile `on-demand`. A 
 
 The host agent uses `--no-build` and must not build an image during a visitor request. Build the demo image once, after preparing the environment and before enabling the host agent:
 
-    docker compose build kanmind-demo-backend
+    docker compose --profile on-demand -p kanmind-demo build kanmind-demo-backend
 
-For a controlled manual demo test, the profiled service can be started explicitly:
+The host agent does not use this repository's Compose file directly. It uses a separate, root-owned Compose file under /etc/t95-demo-agent/compose/. Before enabling the agent, that host-side file must be prepared and checked separately. It must define the same on-demand profile, kanmind-demo-backend service and healthcheck, with all bind-mount paths reviewed and protected. Updating this repository does not automatically update the host-side Compose file.
 
-    docker compose --profile on-demand up -d --no-build kanmind-demo-backend
+For a controlled manual demo test, use the same Compose project name as the host agent:
+
+    docker compose --profile on-demand -p kanmind-demo up -d --no-build kanmind-demo-backend
 
 Check its state:
 
-    docker compose --profile on-demand ps kanmind-demo-backend
+    docker compose --profile on-demand -p kanmind-demo ps kanmind-demo-backend
 
 Stop only the demo service:
 
-    docker compose --profile on-demand stop kanmind-demo-backend
+    docker compose --profile on-demand -p kanmind-demo stop kanmind-demo-backend
 
 The demo service has its own database and static-file directory. On first start it creates the configured guest account and three sample tasks in the demo database. The guest account is never created in the production database.
 
