@@ -40,6 +40,8 @@ services:
         max-file: "3"
 
   kanmind-demo-backend:
+    profiles:
+      - on-demand
     build: .
     container_name: kanmind_demo_backend
     env_file:
@@ -71,6 +73,16 @@ services:
         python manage.py create_demo_guest
         python manage.py collectstatic --noinput
         exec gunicorn core.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=2).read()"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 120s
     restart: "no"
     init: true
     read_only: true
