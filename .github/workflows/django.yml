@@ -11,6 +11,7 @@ on:
   pull_request:
     branches:
       - hosted_version
+      - production-preparation
 
 jobs:
   test:
@@ -59,4 +60,25 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+          docker compose --profile private config --format json > compose-private.json
+          docker compose --profile on-demand config --format json > compose-demo.json
+          python - <<'PY'
+          import json
+
+          with open("compose-private.json", encoding="utf-8") as compose_file:
+              private_services = json.load(compose_file)["services"]
+
+          with open("compose-demo.json", encoding="utf-8") as compose_file:
+              demo_services = json.load(compose_file)["services"]
+
+          production = private_services["kanmind-backend"]
+          demo = demo_services["kanmind-demo-backend"]
+
+          assert production.get("profiles") == ["private"]
+          assert demo.get("profiles") == ["on-demand"]
+          assert demo["healthcheck"]["test"][0] == "CMD"
+          assert "/health/" in demo["healthcheck"]["test"][3]
+          assert production["logging"]["driver"] == "json-file"
+          assert demo["logging"]["driver"] == "json-file"
+          PY
           docker build --tag kanmind-backend:test .

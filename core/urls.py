@@ -20,6 +20,7 @@ from django.urls import path, include
 from core.health import health_check
 
 urlpatterns = [
+    path('health/', health_check, name='health'),
     path('internal/health/', health_check, name='internal-health'),
     path('admin/', admin.site.urls),
     path('api/', include('auth_app.api.urls')),

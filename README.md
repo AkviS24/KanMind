@@ -383,59 +383,72 @@ After copying the database, grant the container user (UID/GID 10001) access to b
 
 Run these commands from the backend repository directory:
 
-    docker compose --profile on-demand build kanmind-demo-backend
+    docker compose --profile on-demand -p kanmind-demo build kanmind-demo-backend
     docker compose config --quiet
 
-Building the images does not start either service. The public demo backend is
-`kanmind-demo-backend`; it must remain stopped until the Permission Handler
-has verified the Portfolio session and the user's KanMind permission.
+The image is built once; building does not start either service. The explicit
+project name `kanmind-demo` is important because the T-95 host agent uses the
+same project name and starts the prebuilt image with `--no-build`.
 
-The production backend (`kanmind-backend`, port `127.0.0.1:8002`) is not part
-of the public demo flow and has no public Nginx route. It uses the `private`
-Compose profile and is not started by default. Do not start it as part of the
-demo launch.
+The production backend (`kanmind-backend`, port `127.0.0.1:8002`) remains
+behind the `private` Compose profile. It is not part of the public demo flow
+and must not be started by the demo launch.
 
-The demo backend listens only on `127.0.0.1:8003` and uses the `on-demand`
-Compose profile. It uses its own database and static directory. On first start it applies migrations, creates the
-configured guest account and three sample tasks, and collects static files.
-The guest account is never created in the production database.
+The demo backend listens only on `127.0.0.1:8003` and uses its own database
+and static directory. It uses the `on-demand` Compose profile. On first
+start it applies migrations, creates the configured guest account and three
+sample tasks, and collects static files. The guest account is never created
+in the production database.
 
-The demo service has a Docker health check. It reports healthy only after
-Gunicorn responds and the demo database accepts a query. The health check uses
-the private `/internal/health/` route, which is not part of the public API
-proxy configuration.
+The host agent uses a separate, root-owned Compose file under
+`/etc/t95-demo-agent/compose/`; it does not use this repository's Compose
+file directly. The host-side file must be reviewed independently. It uses
+the same `kanmind-demo` project name and `--no-build`, so the image must
+already exist. Updating this repository does not automatically update the
+host-side Compose file.
 
 Set `KANMIND_DEMO_SECRET_KEY` to a second generated secret. Set
-`KANMIND_GUEST_EMAIL` and `KANMIND_GUEST_PASSWORD` to exactly the existing
-public guest-login values in the frontend config. Keep these values in the
-server-side `.env` file; do not commit it.
+`KANMIND_GUEST_EMAIL` and `KANMIND_GUEST_PASSWORD` to the existing public
+guest-login values configured in the frontend. Keep these values in the
+server-side `.env` file; do not commit them.
 
 **Important:** Do not use generic `docker compose up -d` or
 `docker compose start` for normal operation. They are not an authorization
-boundary. The future restricted start service must invoke only the explicit
+boundary. The restricted start service must invoke only the explicit
 `--profile on-demand` target `kanmind-demo-backend`, and only after an
-approved grant. The Compose profile prevents the demo service from starting
-by default. The container uses `restart: "no"`, so it does not start
-automatically after a server reboot.
+approved grant. The production backend remains in the separate `private`
+profile. Both containers use `restart: "no"`.
 
-For isolated manual testing only (not as the live access mechanism), the demo
-service can be started explicitly:
+For isolated manual testing only (not as the live access mechanism), use the
+same project name as the host agent:
 
-    docker compose --profile on-demand up -d kanmind-demo-backend
-    docker compose --profile on-demand ps
-    docker compose --profile on-demand logs -f kanmind-demo-backend
+    docker compose --profile on-demand -p kanmind-demo up -d --no-build kanmind-demo-backend
+    docker compose --profile on-demand -p kanmind-demo ps kanmind-demo-backend
 
-Stop that service after the manual test:
+Stop only the demo service after the test:
 
-    docker compose --profile on-demand stop kanmind-demo-backend
+    docker compose --profile on-demand -p kanmind-demo stop kanmind-demo-backend
 
-The database and static files remain in the host directories when the
+The database and static files remain in their host directories when the
 container is stopped or removed. Demo changes persist across container
 restarts. Resetting the demo requires stopping only the demo service and
 deliberately backing up or removing only its separate `demo-data` directory
 before starting it again.
 
-### 4. Configure Nginx
+### 4. Container readiness check
+
+The demo container has a database readiness endpoint. Both `GET /health/`
+and `GET /internal/health/` return HTTP 200 only when the database accepts
+a query. Database errors return HTTP 503 without exposing internal details;
+other HTTP methods are rejected.
+
+The repository Compose healthcheck uses the private
+`/internal/health/` path and sends the forwarded HTTPS header. The
+host-agent Compose file uses `/health/`; this exact path is exempted from
+Django's HTTPS redirect. Neither path should be exposed through public Nginx
+locations.
+
+### 5. Configure Nginx
 
 **Do not expose KanMind through Nginx yet.** The Permission Handler and its
 proxy authorization are not deployed and tested. A plain reverse-proxy route
@@ -458,7 +471,7 @@ after the Permission Handler's internal deployment interface is finalized
 and tested. Do not copy an unprotected `proxy_pass` example into the live
 Nginx configuration.
 
-### 5. Run the production configuration check
+### 6. Run the production configuration check
 
 After the environment and Nginx configuration are in place, run:
 
