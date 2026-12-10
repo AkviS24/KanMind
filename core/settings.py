@@ -38,7 +38,7 @@ def get_env_list(name, default=None):
 
 
 # Security settings
-DEBUG = get_env_bool("DEBUG", True)
+DEBUG = get_env_bool("DEBUG", False)
 KANMIND_LOGIN_DISABLED = get_env_bool("KANMIND_LOGIN_DISABLED")
 KANMIND_GUEST_ONLY_LOGIN = get_env_bool("KANMIND_GUEST_ONLY_LOGIN")
 KANMIND_GUEST_EMAIL = os.getenv("KANMIND_GUEST_EMAIL", "").strip().lower()
@@ -73,6 +73,7 @@ CSRF_TRUSTED_ORIGINS = get_env_list("CSRF_TRUSTED_ORIGINS")
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = get_env_bool("SECURE_SSL_REDIRECT", not DEBUG)
+SECURE_REDIRECT_EXEMPT = [r"^health/$"]
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
