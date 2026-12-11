@@ -450,26 +450,41 @@ locations.
 
 ### 5. Configure Nginx
 
-**Do not expose KanMind through Nginx yet.** The Permission Handler and its
-proxy authorization are not deployed and tested. A plain reverse-proxy route
-to `127.0.0.1:8003` would make the demo API directly callable and would
-violate the required Portfolio-only entry flow.
+Nginx delivers the KanMind frontend and routes its API/static requests to the
+demo backend. The Permission Handler is **not** an authorization layer for
+each KanMind page, asset, or API request.
 
-Before enabling public access, the final Nginx configuration must:
+The intended routing is:
 
-- Protect the KanMind SPA entry `/kanmind/` with the Permission Handler.
-- Protect the complete demo API prefix `/kanmind-demo-api/` with the same
-  server-side authorization check.
-- Apply authorization to static/API sublocations as required; no protected
-  route may be reachable by bypassing the check.
-- Keep the demo backend bound to `127.0.0.1:8003`.
-- Never publish the production API prefix `/kanmind-api/`.
-- Route only to fixed, preconfigured upstreams after a valid grant.
+- `/kanmind/`: serve the static KanMind frontend from the frontend
+  repository's deployed files.
+- `/kanmind-demo-api/`: route the frontend's API requests to the demo
+  backend listening on `127.0.0.1:8003`. The Nginx mapping must translate
+  the public prefix to the backend's Django API URL prefix `/api/`.
+- `/kanmind-demo-api/static/`: serve the collected static files from the
+  demo backend's configured `STATIC_ROOT`.
+- Keep the demo backend bound to `127.0.0.1:8003`; do not publish the
+  backend port directly.
+- Do not publish the private production API prefix `/kanmind-api/`.
 
-The exact `auth_request` location and Handler upstream must be added only
-after the Permission Handler's internal deployment interface is finalized
-and tested. Do not copy an unprotected `proxy_pass` example into the live
-Nginx configuration.
+The Portfolio application handles the visitor's Portfolio login and requests
+a short-lived signed assertion when the visitor starts the live demo. The
+Permission Handler verifies that assertion and the launch grant, asks the
+Demo Agent to start the demo container, and provides status for the Portfolio
+status dialog. Once the container is ready, the Portfolio opens the KanMind
+frontend in a new tab.
+
+After the frontend has opened, KanMind remains an independent application:
+its own guest-login flow and its own token-based API authentication protect
+KanMind functionality. The Permission Handler does not replace that login
+and does not gate individual KanMind requests. **Do not configure Nginx
+`auth_request` for `/kanmind/`, `/kanmind-demo-api/`, or their static
+subpaths.**
+
+The routing entries still need to be added to the live Nginx configuration
+and tested as part of the T-95 deployment. The existing `/permission-api/`
+route is used for the Portfolio-to-Handler launch/status/lifecycle flow; it
+is not an Nginx per-request authorization check for KanMind.
 
 ### 6. Run the production configuration check
 
