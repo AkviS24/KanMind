@@ -381,6 +381,12 @@ After copying the database, grant the container user (UID/GID 10001) access to b
 
 ### 3. Build images without starting containers
 
+The two Git repositories remain separate. On the T-95, the common parent
+directory contains the checkouts as `Backend/` and `Frontend/`. Run the
+following commands from the Backend checkout; Compose resolves the shared
+build context as the parent directory and uses `Backend/Dockerfile.demo`.
+The frontend checkout must be present at `../Frontend/` before building.
+
 Run these commands from the backend repository directory:
 
     docker compose --profile on-demand -p kanmind-demo build kanmind-demo-backend
@@ -450,22 +456,28 @@ locations.
 
 ### 5. Configure Nginx
 
-Nginx delivers the KanMind frontend and routes its API/static requests to the
-demo backend. The Permission Handler is **not** an authorization layer for
-each KanMind page, asset, or API request.
+Nginx is a reverse proxy only for the KanMind application. It must not
+serve the frontend from the host filesystem or from a separately deployed
+frontend checkout. The frontend files are included in the combined demo
+image and are served by Django from inside the running demo container. This
+ensures that the frontend and login page are unavailable when the on-demand
+container is stopped.
 
 The intended routing is:
 
-- `/kanmind/`: serve the static KanMind frontend from the frontend
-  repository's deployed files.
-- `/kanmind-demo-api/`: route the frontend's API requests to the demo
-  backend listening on `127.0.0.1:8003`. The Nginx mapping must translate
-  the public prefix to the backend's Django API URL prefix `/api/`.
-- `/kanmind-demo-api/static/`: serve the collected static files from the
-  demo backend's configured `STATIC_ROOT`.
+- `/kanmind/`: proxy to `http://127.0.0.1:8003/`. The running container
+  serves the frontend entry point, pages and assets.
+- `/kanmind-demo-api/`: proxy to the same loopback service while translating
+  the public prefix to Django's internal `/api/` prefix.
+- `/kanmind-demo-api/static/`: proxy to the same container and preserve the
+  configured static URL so Django serves files collected into
+  `STATIC_ROOT`. Do not use a host-side Nginx `alias` for these files.
 - Keep the demo backend bound to `127.0.0.1:8003`; do not publish the
   backend port directly.
 - Do not publish the private production API prefix `/kanmind-api/`.
+- Do not add a host-side `root` or `alias` for the KanMind frontend or
+  static files. All KanMind application content must come from the running
+  demo container.
 
 The Portfolio application handles the visitor's Portfolio login and requests
 a short-lived signed assertion when the visitor starts the live demo. The
