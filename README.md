@@ -379,7 +379,7 @@ After copying the database, grant the container user (UID/GID 10001) access to b
     sudo chown -R 10001:10001 /srv/storage/webhosting/projects/KanMind/demo-data
     sudo chown -R 10001:10001 /srv/storage/webhosting/projects/KanMind/demo-staticfiles
 
-### 3. Build images without starting containers
+### 3. Build the final demo image during deployment
 
 The two Git repositories remain separate. On the T-95, the common parent
 directory contains the checkouts as `Backend/` and `Frontend/`. Run the
@@ -387,14 +387,23 @@ following commands from the Backend checkout; Compose resolves the shared
 build context as the parent directory and uses `Backend/Dockerfile.demo`.
 The frontend checkout must be present at `../Frontend/` before building.
 
-Run these commands from the backend repository directory:
+After the server checkouts have been verified and updated to the approved
+`production-preparation` commits, create the final ARM64 image as part of the
+actual deployment:
 
     docker compose --profile on-demand -p kanmind-demo build kanmind-demo-backend
     docker compose config --quiet
 
-The image is built once; building does not start either service. The explicit
-project name `kanmind-demo` is important because the T-95 host agent uses the
-same project name and starts the prebuilt image with `--no-build`.
+This is the deployment build, not a separate test build. Do not create a
+parallel test environment or use a separate test port. If the build or the
+subsequent controlled startup fails, stop the deployment and diagnose the
+cause before replacing the existing demo. Keep the existing demo data,
+static files, environment file and host-agent configuration protected until
+the cutover is explicitly approved.
+
+The image is built without starting either service. The explicit project
+name `kanmind-demo` is important because the T-95 host agent uses the same
+project name and starts the prebuilt image with `--no-build`.
 
 The production backend (`kanmind-backend`, port `127.0.0.1:8002`) remains
 behind the `private` Compose profile. It is not part of the public demo flow
@@ -427,16 +436,6 @@ boundary. The restricted start service must invoke only the explicit
 `--profile on-demand` target `kanmind-demo-backend`, and only after an
 approved grant. The production backend remains in the separate `private`
 profile. Both containers use `restart: "no"`.
-
-For isolated manual testing only (not as the live access mechanism), use the
-same project name as the host agent:
-
-    docker compose --profile on-demand -p kanmind-demo up -d --no-build kanmind-demo-backend
-    docker compose --profile on-demand -p kanmind-demo ps kanmind-demo-backend
-
-Stop only the demo service after the test:
-
-    docker compose --profile on-demand -p kanmind-demo stop kanmind-demo-backend
 
 The database and static files remain in their host directories when the
 container is stopped or removed. Demo changes persist across container
