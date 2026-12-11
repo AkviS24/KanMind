@@ -208,6 +208,10 @@ STATIC_ROOT = Path(
     os.getenv("STATIC_ROOT", str(BASE_DIR / "staticfiles"))
 )
 
+FRONTEND_ROOT = Path(
+    os.getenv("FRONTEND_ROOT", str(BASE_DIR / "frontend"))
+).resolve()
+
 
 # Email
 

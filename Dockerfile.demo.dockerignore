@@ -1,0 +1,42 @@
+# This file is selected automatically for Backend/Dockerfile.demo.
+# Patterns are relative to the build context (the KanMind parent directory).
+
+# Git metadata and CI configuration
+**/.git
+**/.github
+
+# Local Python environments and generated files
+**/.venv
+**/venv
+**/__pycache__
+**/*.py[cod]
+**/.coverage
+**/htmlcov
+
+# Environment files and local secrets
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+
+# Local databases, runtime data and collected static files
+**/*.sqlite3
+**/*.sqlite3-*
+Backend/data
+Backend/staticfiles
+Backend/demo-data
+Backend/demo-staticfiles
+
+# Frontend dependency/build caches
+Frontend/node_modules
+Frontend/.cache
+
+# Logs and editor/OS metadata
+**/*.log
+**/.DS_Store
+
+# Do not include Docker orchestration/build definitions in the image.
+Backend/Dockerfile*
+Backend/docker-compose*.yml
