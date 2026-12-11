@@ -51,7 +51,6 @@ class HealthCheckTests(TestCase):
         self.assertEqual(other_response.status_code, 301)
 
 
-
 @override_settings(SECURE_SSL_REDIRECT=False)
 class FrontendServingTests(TestCase):
     """Verify safe delivery of frontend and collected static files."""
@@ -121,6 +120,12 @@ class FrontendServingTests(TestCase):
     def test_missing_frontend_file_returns_404(self):
         """Return 404 instead of exposing directory contents or a fallback."""
         response = self.client.get("/does-not-exist.js")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_unknown_api_route_returns_404(self):
+        """Do not route unknown API paths to the frontend file handler."""
+        response = self.client.get("/api/not-existing/")
 
         self.assertEqual(response.status_code, 404)
 
