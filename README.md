@@ -410,7 +410,10 @@ The host agent uses a separate, root-owned Compose file under
 `/etc/t95-demo-agent/compose/`; it does not use this repository's Compose
 file directly. The host-side file must be reviewed independently. It uses
 the same `kanmind-demo` project name and `--no-build`, so the image must
-already exist. Updating this repository does not automatically update the
+already exist. Because its explicit startup command overrides the Dockerfile
+CMD, it must also include Gunicorn's `--no-control-socket` option; otherwise
+Gunicorn 27 may try to create its control socket on the read-only container
+filesystem. Updating this repository does not automatically update the
 host-side Compose file.
 
 Set `KANMIND_DEMO_SECRET_KEY` to a second generated secret. Set
