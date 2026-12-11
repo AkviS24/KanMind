@@ -45,7 +45,9 @@ services:
   kanmind-demo-backend:
     profiles:
       - on-demand
-    build: .
+    build:
+      context: ..
+      dockerfile: Backend/Dockerfile.demo
     container_name: kanmind_demo_backend
     env_file:
       - .env
