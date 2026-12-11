@@ -15,9 +15,10 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, include, re_path
 
 from core.health import health_check
+from core.frontend import frontend_file, static_file
 
 urlpatterns = [
     path('health/', health_check, name='health'),
@@ -26,4 +27,8 @@ urlpatterns = [
     path('api/', include('auth_app.api.urls')),
     path('api/', include('board_app.api.urls')),
     path('api/', include('task_app.api.urls')),
+    path('kanmind-demo-api/static/<path:requested_path>', static_file, name='demo-static'),
+    path('static/<path:requested_path>', static_file, name='static'),
+    re_path(r'^(?P<requested_path>.*)]
+, frontend_file, name='frontend'),
 ]
